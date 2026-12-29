@@ -70,6 +70,12 @@ sudo rm -f /usr/local/bin/debsplash
 
 From a source checkout, `sudo make uninstall` does the same.
 
+## Quick start
+
+Run `debsplash status` without root privileges to see the detected environment.
+Preview changes to all supported targets with `sudo debsplash apply --dry-run /path/to/image.png`.
+Replace the path with your image. The preview shows output sizes without writing files.
+
 ## Usage
 
 ```bash
@@ -144,28 +150,10 @@ those formats directly; image processing converts them when applied with a resiz
 
 ### Resolution
 
-Each target prints its output size and the source before it is applied, for example
-`plymouth: 2560x1440 (detected: card1-eDP-1)`, `grub: 1920x1080 (default)` or
-`login: 3840x2160 (--resolution)`. Dry runs print the same lines.
-
-| Target            | Size used                                                               |
-|-------------------|-------------------------------------------------------------------------|
-| GRUB              | 1920x1080, always, because the firmware mode is unknown and large PNGs slow GRUB down |
-| Plymouth (boot)   | Native mode of the single connected display, else 1920x1080             |
-| Login screen      | Native mode of the single connected display, else 1920x1080             |
-
-Detection reads `/sys/class/drm/card*-*/status` and `modes`. A connector counts only when
-`status` is exactly `connected`; its native mode is the first line of `modes`. debsplash
-uses it only when exactly one connector is connected and the mode is a plain `WIDTHxHEIGHT`
-between 320x240 and 7680x4320. With zero or several connected connectors, or an unparsable
-or out-of-range mode, it uses 1920x1080 and prints the reason. `xrandr` is not used for
-this, because it depends on the user session and on `DISPLAY`/`XAUTHORITY` under `sudo`.
-`status` still prints the current screen resolution; that value does not set output size.
-
-Pass `--resolution WIDTHxHEIGHT` to override detection and the GRUB default for every target, for example
-`--resolution 2560x1440` or `--resolution 3840x2160`. The minimum is 320x240 and
-the maximum is 7680x4320. Use a source image with the same aspect ratio as the
-target, at or above its size, to avoid cropping and upscaling.
+GRUB defaults to 1920x1080. Plymouth and login use the native resolution of a single
+connected display when available, otherwise 1920x1080. Override all targets with
+`--resolution WIDTHxHEIGHT` (320x240 to 7680x4320). The default `--resize fill` crops
+from the center. See [image resolution and resize modes](docs/resolution.md).
 
 Source images are rejected before pixel decoding if they exceed 16384 pixels on either side or
 67,108,864 pixels in total (8192x8192), or if the file exceeds 100 MiB. 8K
@@ -175,45 +163,35 @@ the image path are resolved first; if any part of the resolved path is a symlink
 file is opened, the image is rejected. On kernels without `openat2`,
 only the final path component gets this check.
 
-### Resize Modes
-
-Use `--resize` to control how the image is adapted to the target resolution:
-
-- **none**: copies the image as-is with no processing
-- **fit**: scales to fit within the target dimensions, adding black letterbox bars
-- **fill** (default): scales to cover the entire target, center-cropping any overflow
-- **crop**: alias of **fill**, kept for existing commands
-
 ## Automatic Configuration
 
 - **Boot splash**: If `splash` is not present in `GRUB_CMDLINE_LINUX_DEFAULT`, it is added automatically when applying a GRUB background, so Plymouth boot splash is displayed.
 - **Missing packages**: See [Requirements](#requirements) for automatic installation behavior.
-
-## Project Structure
-
-```
-debsplash/
-├── main.go                      # Entry point
-├── cmd/                         # CLI command routing
-├── internal/
-│   ├── backup/                  # Backup and restore logic
-│   ├── config/                  # Paths and runtime config
-│   ├── deps/                    # Auto-install missing system packages
-│   ├── detect/                  # DE and login manager detection
-│   ├── fileutil/                # Atomic file operations
-│   ├── grub/                    # GRUB background handler
-│   ├── imgutil/                 # Image resize/crop/validate
-│   ├── lockfile/                # Concurrency lock for system-wide operations
-│   ├── loginmgr/                # Login manager handler (GDM/LightDM/SDDM/SLiM)
-│   ├── plymouth/                # Plymouth theme handler
-│   └── safepath/                # Path validation and sanitization
-├── Makefile
-├── CHANGELOG.md
-└── README.md
-```
 
 ## Upgrading from splashchanger
 
 The first modifying command moves `/var/lib/splashchanger` to `/var/lib/debsplash` under both command locks when the new directory does not exist. It keeps the first original snapshot and all prior backups byte for byte. If both directories exist, debsplash uses the new one and warns; it leaves the old one untouched. `--dry-run` reports the move without changing either directory.
 
 Apply replaces old named GRUB, Plymouth, and login artifacts with debsplash names. Restore and restore-original recognize old markers and names. Keep the legacy binary stopped during the upgrade; both versions use `/var/run/splashchanger.lock` during the transition. To roll back after migration, stop debsplash and rename `/var/lib/debsplash` back to `/var/lib/splashchanger` only if the legacy path is absent. Review any new backups before running the old binary.
+
+## Development
+
+Run `make build` to build from source and `make test` to run the unit tests.
+See the [project structure](docs/development.md) for the layout.
+
+## Support
+
+If you find this useful, please consider starring the repository. It helps others discover the project. You can also show your support for the development of this project through [Ko-fi](https://ko-fi.com/bradsec).
+
+[Report a problem on GitHub](https://github.com/bradsec/debsplash/issues).
+
+## Credits and acknowledgements
+
+- **Cobra** by [The Cobra Authors](https://github.com/spf13/cobra), Apache License 2.0. Handles commands and flags.
+- **golang.org/x/image** by [The Go Authors](https://go.googlesource.com/image), BSD 3-Clause. Resizes images.
+- **golang.org/x/sys** by [The Go Authors](https://go.googlesource.com/sys), BSD 3-Clause. Opens image files with `openat2`.
+- **golang.org/x/term** by [The Go Authors](https://go.googlesource.com/term), BSD 3-Clause. Detects terminal output for the banner.
+
+## License
+
+[MIT License](LICENSE.txt)
